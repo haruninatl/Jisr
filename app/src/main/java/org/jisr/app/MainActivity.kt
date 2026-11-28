@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("جِسْر — Jisr v0.1")
+                    Text("جِسْر — Jisr v0.2")
                 }
             }
         }
