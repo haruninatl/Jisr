@@ -234,8 +234,12 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         val chunk = chunks[index]
 
         var spoken = displayText.substring(chunk.start, chunk.end)
-        val mine = pronunciations.filter { it.language == chunk.lang.code }.map { it.written to it.spoken }
-        if (mine.isNotEmpty()) spoken = Pronunciation.apply(spoken, chunk.lang, mine)
+        // Every entry is tried on every passage, by its own script. A Latin-letter word can sit
+        // inside a passage the app treats as Arabic (By sentence / Arabic only modes).
+        for (l in Lang.values()) {
+            val mine = pronunciations.filter { it.language == l.code }.map { it.written to it.spoken }
+            if (mine.isNotEmpty()) spoken = Pronunciation.apply(spoken, l, mine)
+        }
         if (settings.stripTashkeel) spoken = Chunker.stripTashkeel(spoken)
         // Nothing to say (only punctuation): move on.
         if (spoken.none { it.isLetterOrDigit() }) {
