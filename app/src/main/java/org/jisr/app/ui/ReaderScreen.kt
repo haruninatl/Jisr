@@ -440,7 +440,6 @@ private fun <T> Picker(label: String, current: String, options: List<Pair<T, Str
 
 @Composable
 private fun PronunciationDialog(vm: ReaderViewModel, onDismiss: () -> Unit) {
-    var lang by remember { mutableStateOf(Lang.AR) }
     var written by remember { mutableStateOf("") }
     var spoken by remember { mutableStateOf("") }
     AlertDialog(
@@ -451,23 +450,14 @@ private fun PronunciationDialog(vm: ReaderViewModel, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "When the voice reaches the written word, it says the other spelling instead. " +
-                        "The text on screen never changes. Arabic entries match with or without تَشْكِيل.",
+                        "The text on screen never changes. The language is picked from the letters you type. Arabic entries match with or without تَشْكِيل.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (lang == Lang.AR) {
-                        Button(onClick = {}) { Text("Arabic") }
-                        OutlinedButton(onClick = { lang = Lang.EN }) { Text("English") }
-                    } else {
-                        OutlinedButton(onClick = { lang = Lang.AR }) { Text("Arabic") }
-                        Button(onClick = {}) { Text("English") }
-                    }
-                }
                 OutlinedTextField(written, { written = it }, label = { Text("Written as") }, singleLine = true)
                 OutlinedTextField(spoken, { spoken = it }, label = { Text("Say it as") }, singleLine = true)
                 Button(
                     onClick = {
-                        vm.addPronunciation(lang, written, spoken)
+                        vm.addPronunciation(if (written.any { Chunker.isArabicChar(it) }) Lang.AR else Lang.EN, written, spoken)
                         written = ""
                         spoken = ""
                     },

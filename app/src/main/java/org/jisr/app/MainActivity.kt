@@ -1,12 +1,17 @@
 package org.jisr.app
 
+import android.Manifest
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +48,12 @@ private fun JisrApp(
     textsVm: TextsViewModel = viewModel(),
     readerVm: ReaderViewModel = viewModel(),
 ) {
+    // Android 13+ asks once before showing the "Jisr is reading" notification.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     val items by textsVm.items.collectAsState(initial = null)
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var readingId by rememberSaveable { mutableStateOf<Long?>(null) }

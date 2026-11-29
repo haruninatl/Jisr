@@ -74,6 +74,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
 
     init {
         engine.listener = this
+        PlaybackControl.onPause = { pause() }
         viewModelScope.launch { dao.observePronunciations().collect { pronunciations = it } }
     }
 
@@ -86,6 +87,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         if (loadedId == id && loadedStamp == entity.updatedAt) return true
         haltAudio()
         isPlaying = false
+        PlaybackService.stop(getApplication())
         loadedStamp = entity.updatedAt
         title = entity.title.ifBlank { "Untitled" }
         displayText = entity.spokenText()
@@ -169,6 +171,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         haltAudio()
         isPlaying = true
         errorStreak = 0
+        PlaybackService.start(getApplication(), title)
         speakChunk(currentChunk, session)
     }
 
@@ -176,6 +179,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     fun pause() {
         haltAudio()
         isPlaying = false
+        PlaybackService.stop(getApplication())
         savePosition()
     }
 
@@ -297,6 +301,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
 
     private fun finished() {
         isPlaying = false
+        PlaybackService.stop(getApplication())
         currentChunk = 0
         savePosition()
     }
@@ -308,6 +313,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     }
 
     override fun onCleared() {
+        PlaybackControl.onPause = null
+        PlaybackService.stop(getApplication())
         handler.removeCallbacksAndMessages(null)
         engine.shutdown()
     }
