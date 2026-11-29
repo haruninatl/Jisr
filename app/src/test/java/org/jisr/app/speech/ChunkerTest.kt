@@ -83,10 +83,28 @@ class ChunkerTest {
     }
 
     @Test
-    fun paragraphMode_picksEachParagraphsMainLanguage() {
-        val text = "The word تَقْوَى means piety.\nالسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ"
-        val chunks = Chunker.chunk(text, SwitchMode.PARAGRAPH)
+    fun sentenceMode_picksEachSentencesMainLanguage() {
+        // Two sentences in ONE paragraph: the Arabic one must not be handed to the English voice.
+        val text = "The word تَقْوَى means piety. السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ"
+        val chunks = Chunker.chunk(text, SwitchMode.SENTENCE)
         assertEquals(listOf(Lang.EN, Lang.AR), chunks.map { it.lang })
+    }
+
+    @Test
+    fun sentenceMode_neverSplitsInsideASentence() {
+        val chunks = Chunker.chunk("The word تَقْوَى means piety.", SwitchMode.SENTENCE)
+        assertEquals(1, chunks.size)
+        assertEquals(Lang.EN, chunks[0].lang)
+    }
+
+    @Test
+    fun arabicCharacterRangesAreRecognised() {
+        val ba = 0x0628.toChar() // Arabic letter ba
+        val fatha = 0x064E.toChar() // vowel mark
+        assertTrue(Chunker.isArabicChar(ba))
+        assertTrue(Chunker.isTashkeel(fatha))
+        assertTrue(!Chunker.isArabicChar('b'))
+        assertTrue(!Chunker.isTashkeel(ba))
     }
 
     @Test

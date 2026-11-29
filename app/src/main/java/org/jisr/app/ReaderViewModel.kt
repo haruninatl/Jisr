@@ -38,6 +38,11 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         private set
     var notice by mutableStateOf<String?>(null)
         private set
+    var engineLabel by mutableStateOf("")
+        private set
+    /** Name of the voice that is speaking now, shown so it is clear which voice is in use. */
+    var voiceInUse by mutableStateOf<String?>(null)
+        private set
     var arVoices by mutableStateOf<List<VoiceOption>>(emptyList())
         private set
     var enVoices by mutableStateOf<List<VoiceOption>>(emptyList())
@@ -88,6 +93,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     private fun onEngineReady(ok: Boolean) {
         engineReady = ok
         if (ok) {
+            engineLabel = engine.engineLabel
             arVoices = engine.voices(Lang.AR)
             enVoices = engine.voices(Lang.EN)
             problem = null
@@ -226,8 +232,12 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
             rate = if (arabic) settings.arRate else settings.enRate,
             id = "$sess:$index",
         )
-        // This language has no voice: skip the passage (the notice already says so).
-        if (!started) handler.post { speakChunk(index + 1, sess) }
+        if (started) {
+            voiceInUse = engine.lastVoiceName
+        } else {
+            // This language has no voice: skip the passage (the notice already says so).
+            handler.post { speakChunk(index + 1, sess) }
+        }
     }
 
     override fun onDone(id: String) = advance(id, failed = false)

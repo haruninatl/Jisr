@@ -16,6 +16,12 @@ interface SpeechEngine {
 
     var listener: Listener?
 
+    /** Human-readable name of the engine in use, for the settings screen. */
+    val engineLabel: String
+
+    /** Name of the voice that spoke (or is speaking) the most recent chunk. */
+    val lastVoiceName: String?
+
     fun isLanguageAvailable(lang: Lang): Boolean
 
     fun voices(lang: Lang): List<VoiceOption>

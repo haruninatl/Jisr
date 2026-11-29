@@ -240,6 +240,13 @@ private fun Controls(vm: ReaderViewModel, onOpenSettings: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            vm.voiceInUse?.let { name ->
+                Text(
+                    "Voice: $name",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -296,11 +303,34 @@ private fun SettingsSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            val context = LocalContext.current
             Text("Voice & speed", style = MaterialTheme.typography.titleLarge)
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    if (vm.engineLabel.isBlank()) "Speech engine: unknown" else "Speech engine: ${vm.engineLabel}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Arabic voices found: ${vm.arVoices.size}  ·  English voices found: ${vm.enVoices.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "More voices: Android Settings → General management → Text-to-speech → " +
+                        "tap the settings icon next to the engine → Install voice data. " +
+                        "Then close and reopen Jisr.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { openVoiceSettings(context) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open Android voice settings")
+                }
+            }
 
             val modes = listOf(
                 SwitchMode.AUTO to "Auto — switch voice whenever the language changes",
-                SwitchMode.PARAGRAPH to "By paragraph — one voice per paragraph",
+                SwitchMode.SENTENCE to "By sentence — one voice per sentence (never switches mid-sentence)",
                 SwitchMode.ARABIC_ONLY to "Arabic voice for everything",
                 SwitchMode.ENGLISH_ONLY to "English voice for everything",
             )

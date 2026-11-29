@@ -17,10 +17,29 @@ class AndroidSpeechEngine(
 
     override var listener: SpeechEngine.Listener? = null
 
+    override var lastVoiceName: String? = null
+        private set
+
+    override val engineLabel: String
+        get() = try {
+            val t = tts
+            val default = t?.defaultEngine
+            t?.engines?.firstOrNull { it.name == default }?.label ?: default.orEmpty()
+        } catch (e: Exception) {
+            ""
+        }
+
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ready = false
     private var voiceMap: Map<String, Voice> = emptyMap()
+
+    /**
+     * The voice the engine itself picks for each language, captured once at start-up and then
+     * set explicitly every time. Asking for "the Arabic locale" again after English can make an
+     * engine pick a different Arabic voice (for example a male one); naming the voice does not.
+     */
+    private val defaultVoices = HashMap<Lang, Voice>()
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -31,7 +50,8 @@ class AndroidSpeechEngine(
     }
 
     private fun setup() {
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        val t = tts ?: return
+        t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
 
             override fun onDone(utteranceId: String?) {
@@ -48,9 +68,23 @@ class AndroidSpeechEngine(
             }
         })
         voiceMap = try {
-            tts?.voices?.associateBy { it.name } ?: emptyMap()
+            t.voices?.associateBy { it.name } ?: emptyMap()
         } catch (e: Exception) {
             emptyMap()
+        }
+        captureDefaultVoices(t)
+    }
+
+    private fun captureDefaultVoices(t: TextToSpeech) {
+        for (lang in listOf(Lang.AR, Lang.EN)) {
+            try {
+                if (t.setLanguage(Locale(lang.code)) >= TextToSpeech.LANG_AVAILABLE) {
+                    val v = t.voice
+                    if (v != null && v.locale.language == lang.code) defaultVoices[lang] = v
+                }
+            } catch (e: Exception) {
+                // No default for this language; speak() falls back to asking for the language.
+            }
         }
     }
 
@@ -79,13 +113,15 @@ class AndroidSpeechEngine(
         val t = tts ?: return false
         if (!ready) return false
         return try {
-            val chosen = voiceName?.let { voiceMap[it] }
+            // The user's choice, else the engine's own default for this language. Always explicit.
+            val chosen = voiceName?.let { voiceMap[it] } ?: defaultVoices[lang]
             var voiceSet = false
             if (chosen != null && t.setVoice(chosen) == TextToSpeech.SUCCESS) voiceSet = true
             if (!voiceSet) {
                 val result = t.setLanguage(Locale(lang.code))
                 if (result < TextToSpeech.LANG_AVAILABLE) return false
             }
+            lastVoiceName = t.voice?.name
             t.setSpeechRate(rate)
             t.setPitch(1.0f)
             t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.SUCCESS

@@ -7,8 +7,8 @@ enum class SwitchMode {
     /** Switch voice whenever the script changes, even inside a sentence. */
     AUTO,
 
-    /** One voice per paragraph (the paragraph's main language). Smoothest. */
-    PARAGRAPH,
+    /** One voice per sentence (its main language). Never switches inside a sentence. */
+    SENTENCE,
 
     /** Arabic voice for everything. */
     ARABIC_ONLY,
@@ -23,21 +23,32 @@ enum class SwitchMode {
  */
 data class Chunk(val start: Int, val end: Int, val lang: Lang, val sentence: Int)
 
-/** Splits text into sentences, then into single-language chunks. Plain Kotlin, no Android. */
+/**
+ * Splits text into sentences, then into single-language chunks. Plain Kotlin, no Android.
+ * Character classes use numeric code points, so the source stays readable and safe.
+ */
 object Chunker {
     const val MAX_CHUNK = 500
 
-    private const val TERMINATORS = ".!?؟…"
-    private const val CLOSERS = "\"'”’)]»"
-
     private data class Run(val start: Int, val end: Int, val lang: Lang)
 
-    fun isArabicChar(c: Char): Boolean =
-        c in '؀'..'ۿ' ||
-            c in 'ݐ'..'ݿ' ||
-            c in 'ࢠ'..'ࣿ' ||
-            c in 'ﭐ'..'﷿' ||
-            c in 'ﹰ'..'﻿'
+    fun isArabicChar(c: Char): Boolean {
+        val n = c.code
+        return n in 0x0600..0x06FF ||
+            n in 0x0750..0x077F ||
+            n in 0x08A0..0x08FF ||
+            n in 0xFB50..0xFDFF ||
+            n in 0xFE70..0xFEFF
+    }
+
+    /** Sentence enders: . ! ? the Arabic question mark (U+061F) and the ellipsis (U+2026). */
+    private fun isTerminator(c: Char): Boolean =
+        c == '.' || c == '!' || c == '?' || c.code == 0x061F || c.code == 0x2026
+
+    /** Closing quotes and brackets that may follow a sentence ender. */
+    private fun isCloser(c: Char): Boolean =
+        c == '"' || c == '\'' || c == ')' || c == ']' ||
+            c.code == 0x201D || c.code == 0x2019 || c.code == 0x00BB
 
     /** Arabic or English for letters; null for digits, spaces, punctuation and vowel marks. */
     private fun strongLang(c: Char): Lang? =
@@ -45,7 +56,6 @@ object Chunker {
 
     fun chunk(text: String, mode: SwitchMode = SwitchMode.AUTO): List<Chunk> {
         val out = ArrayList<Chunk>()
-        val paragraphLang = HashMap<Int, Lang>()
         for ((index, sentence) in splitSentences(text).withIndex()) {
             val s = sentence.first
             val e = sentence.second
@@ -53,18 +63,11 @@ object Chunker {
                 SwitchMode.AUTO ->
                     for (run in splitRuns(text, s, e)) addPieces(out, text, run.start, run.end, run.lang, index)
 
+                SwitchMode.SENTENCE -> addPieces(out, text, s, e, dominantLang(text, s, e), index)
+
                 SwitchMode.ARABIC_ONLY -> addPieces(out, text, s, e, Lang.AR, index)
 
                 SwitchMode.ENGLISH_ONLY -> addPieces(out, text, s, e, Lang.EN, index)
-
-                SwitchMode.PARAGRAPH -> {
-                    val lineStart = text.lastIndexOf('\n', s) + 1
-                    val lang = paragraphLang.getOrPut(lineStart) {
-                        val found = text.indexOf('\n', s)
-                        dominantLang(text, lineStart, if (found < 0) text.length else found)
-                    }
-                    addPieces(out, text, s, e, lang, index)
-                }
             }
         }
         return out
@@ -93,9 +96,9 @@ object Chunker {
                 }
                 start = i
             }
-            if (c in TERMINATORS) {
+            if (isTerminator(c)) {
                 var j = i + 1
-                while (j < n && (text[j] in TERMINATORS || text[j] in CLOSERS)) j++
+                while (j < n && (isTerminator(text[j]) || isCloser(text[j]))) j++
                 // Only a real sentence end if followed by whitespace or the end ("3.5" is not an end).
                 if (j >= n || text[j].isWhitespace()) {
                     addTrimmed(out, text, start, j)
@@ -189,14 +192,17 @@ object Chunker {
         return chunks[a].start to chunks[b].end
     }
 
-    fun isTashkeel(c: Char): Boolean =
-        c in 'ً'..'ٟ' ||
-            c == 'ٰ' ||
-            c in 'ۖ'..'ۜ' ||
-            c in '۟'..'ۤ' ||
-            c == 'ۧ' ||
-            c == 'ۨ' ||
-            c in '۪'..'ۭ'
+    /** Arabic vowel marks (tashkeel) and the Quranic annotation marks. */
+    fun isTashkeel(c: Char): Boolean {
+        val n = c.code
+        return n in 0x064B..0x065F ||
+            n == 0x0670 ||
+            n in 0x06D6..0x06DC ||
+            n in 0x06DF..0x06E4 ||
+            n == 0x06E7 ||
+            n == 0x06E8 ||
+            n in 0x06EA..0x06ED
+    }
 
     /** Removes the vowel marks only; the stored and displayed text is never changed. */
     fun stripTashkeel(s: String): String {
