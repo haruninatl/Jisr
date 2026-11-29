@@ -20,7 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -67,6 +69,7 @@ import java.util.Locale
 import org.jisr.app.ReaderViewModel
 import org.jisr.app.speech.Chunk
 import org.jisr.app.speech.Chunker
+import org.jisr.app.speech.Lang
 import org.jisr.app.speech.SwitchMode
 import org.jisr.app.speech.VoiceOption
 
@@ -292,6 +295,8 @@ private fun openVoiceSettings(context: Context) {
 @Composable
 private fun SettingsSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
     val s = vm.settings
+    var showPronunciations by remember { mutableStateOf(false) }
+    if (showPronunciations) PronunciationDialog(vm) { showPronunciations = false }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -377,6 +382,10 @@ private fun SettingsSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
                     onCheckedChange = { checked -> vm.updateSettings { it.copy(stripTashkeel = checked) } },
                 )
             }
+
+            OutlinedButton(onClick = { showPronunciations = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Pronunciation list (${vm.pronunciations.size})")
+            }
         }
     }
 }
@@ -427,4 +436,53 @@ private fun <T> Picker(label: String, current: String, options: List<Pair<T, Str
             }
         }
     }
+}
+
+@Composable
+private fun PronunciationDialog(vm: ReaderViewModel, onDismiss: () -> Unit) {
+    var lang by remember { mutableStateOf(Lang.AR) }
+    var written by remember { mutableStateOf("") }
+    var spoken by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        title = { Text("Pronunciation list") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "When the voice reaches the written word, it says the other spelling instead. " +
+                        "The text on screen never changes. Arabic entries match with or without تَشْكِيل.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (lang == Lang.AR) {
+                        Button(onClick = {}) { Text("Arabic") }
+                        OutlinedButton(onClick = { lang = Lang.EN }) { Text("English") }
+                    } else {
+                        OutlinedButton(onClick = { lang = Lang.AR }) { Text("Arabic") }
+                        Button(onClick = {}) { Text("English") }
+                    }
+                }
+                OutlinedTextField(written, { written = it }, label = { Text("Written as") }, singleLine = true)
+                OutlinedTextField(spoken, { spoken = it }, label = { Text("Say it as") }, singleLine = true)
+                Button(
+                    onClick = {
+                        vm.addPronunciation(lang, written, spoken)
+                        written = ""
+                        spoken = ""
+                    },
+                    enabled = written.isNotBlank() && spoken.isNotBlank(),
+                ) { Text("Add") }
+                vm.pronunciations.forEach { e ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${if (e.language == "ar") "AR" else "EN"}  ${e.written} → ${e.spoken}",
+                            Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.deletePronunciation(e.id) }) { Text("Delete") }
+                    }
+                }
+            }
+        },
+    )
 }

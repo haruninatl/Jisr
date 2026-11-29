@@ -10,11 +10,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.jisr.app.data.JisrDatabase
+import org.jisr.app.data.PronunciationEntry
 import org.jisr.app.data.spokenText
 import org.jisr.app.speech.AndroidSpeechEngine
 import org.jisr.app.speech.Chunk
 import org.jisr.app.speech.Chunker
 import org.jisr.app.speech.Lang
+import org.jisr.app.speech.Pronunciation
 import org.jisr.app.speech.SpeechEngine
 import org.jisr.app.speech.VoiceOption
 
@@ -48,6 +50,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     var enVoices by mutableStateOf<List<VoiceOption>>(emptyList())
         private set
 
+    var pronunciations by mutableStateOf<List<PronunciationEntry>>(emptyList())
+        private set
+
     var loadedId by mutableStateOf<Long?>(null)
         private set
     var title by mutableStateOf("")
@@ -69,6 +74,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
 
     init {
         engine.listener = this
+        viewModelScope.launch { dao.observePronunciations().collect { pronunciations = it } }
     }
 
     // ---------------------------------------------------------------- loading
@@ -145,6 +151,17 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         if (wasPlaying) speakChunk(currentChunk, session)
     }
 
+    fun addPronunciation(lang: Lang, written: String, spoken: String) {
+        if (written.isBlank() || spoken.isBlank()) return
+        viewModelScope.launch {
+            dao.addPronunciation(PronunciationEntry(language = lang.code, written = written.trim(), spoken = spoken.trim()))
+        }
+    }
+
+    fun deletePronunciation(id: Long) {
+        viewModelScope.launch { dao.deletePronunciation(id) }
+    }
+
     // --------------------------------------------------------------- controls
 
     fun play() {
@@ -217,6 +234,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         val chunk = chunks[index]
 
         var spoken = displayText.substring(chunk.start, chunk.end)
+        val mine = pronunciations.filter { it.language == chunk.lang.code }.map { it.written to it.spoken }
+        if (mine.isNotEmpty()) spoken = Pronunciation.apply(spoken, chunk.lang, mine)
         if (settings.stripTashkeel) spoken = Chunker.stripTashkeel(spoken)
         // Nothing to say (only punctuation): move on.
         if (spoken.none { it.isLetterOrDigit() }) {

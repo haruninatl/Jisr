@@ -34,4 +34,16 @@ interface TextDao {
 
     @Query("DELETE FROM texts WHERE TRIM(title) = '' AND TRIM(original) = ''")
     suspend fun deleteBlank()
+
+    @Query("SELECT * FROM pronunciations ORDER BY language, written")
+    fun observePronunciations(): Flow<List<PronunciationEntry>>
+
+    @Query("SELECT * FROM pronunciations")
+    suspend fun pronunciations(): List<PronunciationEntry>
+
+    @Insert
+    suspend fun addPronunciation(entry: PronunciationEntry): Long
+
+    @Query("DELETE FROM pronunciations WHERE id = :id")
+    suspend fun deletePronunciation(id: Long)
 }
