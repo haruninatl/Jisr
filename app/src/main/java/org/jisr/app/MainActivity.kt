@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.jisr.app.ui.EditorScreen
 import org.jisr.app.ui.JisrTheme
 import org.jisr.app.ui.ListScreen
+import org.jisr.app.ui.ReaderScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,19 +34,43 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Three screens: the list, the reader (opens when you tap a text), and the editor
+ * (opened from the reader's Edit button, or right after "New text").
+ */
 @Composable
-private fun JisrApp(vm: TextsViewModel = viewModel()) {
-    val items by vm.items.collectAsState(initial = null)
+private fun JisrApp(
+    textsVm: TextsViewModel = viewModel(),
+    readerVm: ReaderViewModel = viewModel(),
+) {
+    val items by textsVm.items.collectAsState(initial = null)
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var readingId by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    val id = editingId
-    if (id == null) {
-        ListScreen(
-            items = items,
-            onOpen = { editingId = it },
-            onNew = { vm.createNew { newId -> editingId = newId } },
+    val editing = editingId
+    val reading = readingId
+    when {
+        editing != null -> EditorScreen(
+            id = editing,
+            vm = textsVm,
+            onClose = { editingId = null },
+            onDeleted = {
+                editingId = null
+                readingId = null
+            },
         )
-    } else {
-        EditorScreen(id = id, vm = vm, onClose = { editingId = null })
+
+        reading != null -> ReaderScreen(
+            id = reading,
+            vm = readerVm,
+            onBack = { readingId = null },
+            onEdit = { editingId = reading },
+        )
+
+        else -> ListScreen(
+            items = items,
+            onOpen = { readingId = it },
+            onNew = { textsVm.createNew { newId -> editingId = newId } },
+        )
     }
 }

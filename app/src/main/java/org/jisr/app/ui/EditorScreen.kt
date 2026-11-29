@@ -41,7 +41,7 @@ import org.jisr.app.TextsViewModel
 import org.jisr.app.data.TextEntity
 
 @Composable
-fun EditorScreen(id: Long, vm: TextsViewModel, onClose: () -> Unit) {
+fun EditorScreen(id: Long, vm: TextsViewModel, onClose: () -> Unit, onDeleted: () -> Unit) {
     var loaded by remember(id) { mutableStateOf<TextEntity?>(null) }
 
     LaunchedEffect(id) {
@@ -53,13 +53,13 @@ fun EditorScreen(id: Long, vm: TextsViewModel, onClose: () -> Unit) {
     if (entity == null) {
         Box(Modifier.fillMaxSize())
     } else {
-        EditorBody(entity, vm, onClose)
+        EditorBody(entity, vm, onClose, onDeleted)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditorBody(entity: TextEntity, vm: TextsViewModel, onClose: () -> Unit) {
+private fun EditorBody(entity: TextEntity, vm: TextsViewModel, onClose: () -> Unit, onDeleted: () -> Unit) {
     // rememberSaveable keeps an unsaved draft alive across screen rotation.
     var title by rememberSaveable(entity.id) { mutableStateOf(entity.title) }
     var body by rememberSaveable(entity.id) { mutableStateOf(entity.original) }
@@ -149,7 +149,7 @@ private fun EditorBody(entity: TextEntity, vm: TextsViewModel, onClose: () -> Un
                 TextButton(onClick = {
                     confirmDelete = false
                     vm.delete(entity.id)
-                    onClose()
+                    onDeleted()
                 }) { Text("Delete") }
             },
             dismissButton = {

@@ -1,0 +1,400 @@
+package org.jisr.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
+import org.jisr.app.ReaderViewModel
+import org.jisr.app.speech.Chunk
+import org.jisr.app.speech.Chunker
+import org.jisr.app.speech.SwitchMode
+import org.jisr.app.speech.VoiceOption
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(id) {
+        if (!vm.open(id)) onBack()
+    }
+
+    fun goBack() {
+        vm.pause()
+        onBack()
+    }
+
+    BackHandler { goBack() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        if (vm.loadedId == id) vm.title else "",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontSize = 22.sp, textDirection = TextDirection.Content),
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { goBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = {
+                        vm.pause()
+                        onEdit()
+                    }) { Text("Edit") }
+                },
+            )
+        },
+        bottomBar = { Controls(vm, onOpenSettings = { showSettings = true }) },
+    ) { padding ->
+        if (vm.loadedId == id) {
+            ReadingArea(vm, padding)
+        } else {
+            Box(Modifier.fillMaxSize().padding(padding))
+        }
+    }
+
+    if (showSettings) SettingsSheet(vm) { showSettings = false }
+}
+
+// ------------------------------------------------------------------ reading area
+
+@Composable
+private fun ReadingArea(vm: ReaderViewModel, padding: PaddingValues) {
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var viewportH by remember { mutableIntStateOf(0) }
+
+    val sentenceBg = MaterialTheme.colorScheme.primaryContainer
+    val chunkBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+
+    val annotated = remember(vm.displayText, vm.chunks, vm.currentChunk, sentenceBg, chunkBg) {
+        buildHighlighted(vm.displayText, vm.chunks, vm.currentChunk, sentenceBg, chunkBg)
+    }
+
+    // Keep the sentence being read in view, but only scroll when it has left the screen.
+    LaunchedEffect(vm.currentChunk, vm.chunks, layout, viewportH) {
+        val l = layout ?: return@LaunchedEffect
+        val all = vm.chunks
+        if (vm.currentChunk !in all.indices || viewportH == 0) return@LaunchedEffect
+        val (sentenceStart, sentenceEnd) = Chunker.sentenceRange(all, vm.currentChunk)
+        val length = l.layoutInput.text.length
+        val pad = with(density) { 16.dp.toPx() }
+        val top = pad + l.getLineTop(l.getLineForOffset(sentenceStart.coerceIn(0, length)))
+        val bottom = pad + l.getLineBottom(l.getLineForOffset((sentenceEnd - 1).coerceIn(0, length)))
+        if (top < scroll.value || bottom > scroll.value + viewportH) {
+            scroll.animateScrollTo((top - viewportH / 4f).toInt().coerceAtLeast(0))
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().padding(padding),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxSize()
+                .onSizeChanged { viewportH = it.height }
+                .verticalScroll(scroll)
+                .padding(16.dp),
+        ) {
+            if (vm.displayText.isBlank()) {
+                Text(
+                    "This text is empty. Tap Edit to add some.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    annotated,
+                    style = TextStyle(
+                        fontSize = 24.sp,
+                        lineHeight = 44.sp,
+                        textDirection = TextDirection.Content,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    ),
+                    onTextLayout = { layout = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            // Tap a place in the text to start from there.
+                            detectTapGestures { position ->
+                                layout?.let { vm.seekToOffset(it.getOffsetForPosition(position)) }
+                            }
+                        },
+                )
+            }
+        }
+    }
+}
+
+/** Light highlight on the whole sentence, stronger highlight on the chunk being spoken. */
+private fun buildHighlighted(
+    text: String,
+    chunks: List<Chunk>,
+    current: Int,
+    sentenceBg: Color,
+    chunkBg: Color,
+): AnnotatedString {
+    val chunk = chunks.getOrNull(current) ?: return AnnotatedString(text)
+    val (sentenceStart, sentenceEnd) = Chunker.sentenceRange(chunks, current)
+    return buildAnnotatedString {
+        append(text)
+        if (sentenceStart < chunk.start) addStyle(SpanStyle(background = sentenceBg), sentenceStart, chunk.start)
+        addStyle(SpanStyle(background = chunkBg), chunk.start, chunk.end)
+        if (chunk.end < sentenceEnd) addStyle(SpanStyle(background = sentenceBg), chunk.end, sentenceEnd)
+    }
+}
+
+// ------------------------------------------------------------------ controls
+
+@Composable
+private fun Controls(vm: ReaderViewModel, onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 2.dp) {
+        Column(
+            Modifier.navigationBarsPadding().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            vm.notice?.let { message ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(message, style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { openVoiceSettings(context) }) { Text("Open voice settings") }
+                    }
+                }
+            }
+            if (!vm.engineReady) {
+                Text(
+                    "Starting the speech engine…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = { vm.previousSentence() }, modifier = Modifier.height(52.dp)) {
+                    Text("Previous")
+                }
+                Button(
+                    onClick = { if (vm.isPlaying) vm.pause() else vm.play() },
+                    enabled = vm.engineReady,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                ) { Text(if (vm.isPlaying) "Pause" else "Play", style = MaterialTheme.typography.titleMedium) }
+                OutlinedButton(onClick = { vm.nextSentence() }, modifier = Modifier.height(52.dp)) {
+                    Text("Next")
+                }
+                OutlinedButton(onClick = { vm.stop() }, modifier = Modifier.height(52.dp)) {
+                    Text("Stop")
+                }
+                TextButton(onClick = onOpenSettings, modifier = Modifier.height(52.dp)) {
+                    Text("Voice & speed")
+                }
+            }
+        }
+    }
+}
+
+private fun openVoiceSettings(context: Context) {
+    val intents = listOf(Intent("com.android.settings.TTS_SETTINGS"), Intent(Settings.ACTION_SETTINGS))
+    for (intent in intents) {
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (e: Exception) {
+            // Try the next one.
+        }
+    }
+}
+
+// ------------------------------------------------------------------ settings sheet
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
+    val s = vm.settings
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Voice & speed", style = MaterialTheme.typography.titleLarge)
+
+            val modes = listOf(
+                SwitchMode.AUTO to "Auto — switch voice whenever the language changes",
+                SwitchMode.PARAGRAPH to "By paragraph — one voice per paragraph",
+                SwitchMode.ARABIC_ONLY to "Arabic voice for everything",
+                SwitchMode.ENGLISH_ONLY to "English voice for everything",
+            )
+            Picker(
+                label = "Voice switching",
+                current = modes.first { it.first == s.mode }.second,
+                options = modes,
+            ) { mode -> vm.updateSettings { it.copy(mode = mode) } }
+
+            VoicePicker("Arabic voice", vm.arVoices, s.arVoice) { name ->
+                vm.updateSettings { it.copy(arVoice = name) }
+            }
+            SpeedRow("Arabic speed", s.arRate) { rate -> vm.updateSettings { it.copy(arRate = rate) } }
+
+            VoicePicker("English voice", vm.enVoices, s.enVoice) { name ->
+                vm.updateSettings { it.copy(enVoice = name) }
+            }
+            SpeedRow("English speed", s.enRate) { rate -> vm.updateSettings { it.copy(enRate = rate) } }
+
+            Column {
+                Text(
+                    "Pause when the language changes: ${s.switchPauseMs} ms",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Slider(
+                    value = s.switchPauseMs.toFloat(),
+                    onValueChange = { v -> vm.updateSettings { it.copy(switchPauseMs = v.toInt()) } },
+                    valueRange = 0f..400f,
+                    steps = 7,
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Remove تَشْكِيل before speaking", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Try this if a voice stumbles on the vowel marks. The text on screen keeps them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = s.stripTashkeel,
+                    onCheckedChange = { checked -> vm.updateSettings { it.copy(stripTashkeel = checked) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoicePicker(label: String, voices: List<VoiceOption>, selected: String?, onPick: (String?) -> Unit) {
+    val current = voices.firstOrNull { it.name == selected }?.label ?: "Default voice"
+    val options: List<Pair<String?, String>> =
+        listOf<Pair<String?, String>>(null to "Default voice") + voices.map { it.name to it.label }
+    Picker(label, current, options, onPick)
+}
+
+@Composable
+private fun SpeedRow(label: String, value: Float, onChange: (Float) -> Unit) {
+    Column {
+        Text(
+            "$label: ${String.format(Locale.US, "%.1f", value)}×",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Slider(
+            value = value,
+            onValueChange = { onChange(Math.round(it * 10) / 10f) },
+            valueRange = 0.5f..2.0f,
+            steps = 14,
+        )
+    }
+}
+
+@Composable
+private fun <T> Picker(label: String, current: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Box {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (value, text) ->
+                    DropdownMenuItem(
+                        text = { Text(text) },
+                        onClick = {
+                            open = false
+                            onPick(value)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

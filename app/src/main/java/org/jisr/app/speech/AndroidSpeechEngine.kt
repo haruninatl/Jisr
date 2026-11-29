@@ -1,0 +1,114 @@
+package org.jisr.app.speech
+
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import java.util.Locale
+
+/** Android's built-in text-to-speech. Free, no account, works offline once voices are installed. */
+class AndroidSpeechEngine(
+    context: Context,
+    private val onReady: (Boolean) -> Unit,
+) : SpeechEngine {
+
+    override var listener: SpeechEngine.Listener? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var voiceMap: Map<String, Voice> = emptyMap()
+
+    init {
+        tts = TextToSpeech(context.applicationContext) { status ->
+            ready = status == TextToSpeech.SUCCESS
+            if (ready) setup()
+            onReady(ready)
+        }
+    }
+
+    private fun setup() {
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId != null) main.post { listener?.onDone(utteranceId) }
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId != null) main.post { listener?.onError(utteranceId) }
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                if (utteranceId != null) main.post { listener?.onError(utteranceId) }
+            }
+        })
+        voiceMap = try {
+            tts?.voices?.associateBy { it.name } ?: emptyMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    override fun isLanguageAvailable(lang: Lang): Boolean {
+        val t = tts ?: return false
+        if (!ready) return false
+        val result = try {
+            t.isLanguageAvailable(Locale(lang.code))
+        } catch (e: Exception) {
+            TextToSpeech.LANG_NOT_SUPPORTED
+        }
+        return result >= TextToSpeech.LANG_AVAILABLE
+    }
+
+    override fun voices(lang: Lang): List<VoiceOption> =
+        voiceMap.values
+            .filter { it.locale.language == lang.code }
+            .filter { it.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true }
+            .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
+            .map { v ->
+                val online = if (v.isNetworkConnectionRequired) " · online" else ""
+                VoiceOption(v.name, "${v.locale.displayName} · ${v.name}$online")
+            }
+
+    override fun speak(text: String, lang: Lang, voiceName: String?, rate: Float, id: String): Boolean {
+        val t = tts ?: return false
+        if (!ready) return false
+        return try {
+            val chosen = voiceName?.let { voiceMap[it] }
+            var voiceSet = false
+            if (chosen != null && t.setVoice(chosen) == TextToSpeech.SUCCESS) voiceSet = true
+            if (!voiceSet) {
+                val result = t.setLanguage(Locale(lang.code))
+                if (result < TextToSpeech.LANG_AVAILABLE) return false
+            }
+            t.setSpeechRate(rate)
+            t.setPitch(1.0f)
+            t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.SUCCESS
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun stop() {
+        try {
+            tts?.stop()
+        } catch (e: Exception) {
+            // Nothing to stop.
+        }
+    }
+
+    override fun shutdown() {
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (e: Exception) {
+            // Already gone.
+        }
+        tts = null
+    }
+}

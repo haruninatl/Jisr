@@ -25,6 +25,10 @@ interface TextDao {
     @Query("UPDATE texts SET title = :title, original = :original, updatedAt = :now WHERE id = :id")
     suspend fun updateContent(id: Long, title: String, original: String, now: Long)
 
+    // Does not change updatedAt, so reading does not reorder the list.
+    @Query("UPDATE texts SET readPosition = :position WHERE id = :id")
+    suspend fun setReadPosition(id: Long, position: Int)
+
     @Query("DELETE FROM texts WHERE id = :id")
     suspend fun delete(id: Long)
 
