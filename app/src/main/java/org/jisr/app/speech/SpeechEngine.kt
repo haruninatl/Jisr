@@ -22,6 +22,9 @@ interface SpeechEngine {
     /** Name of the voice that spoke (or is speaking) the most recent chunk. */
     val lastVoiceName: String?
 
+    /** Short, readable description of that voice (language and online/offline), no file-style names. */
+    val lastVoiceLabel: String?
+
     fun isLanguageAvailable(lang: Lang): Boolean
 
     fun voices(lang: Lang): List<VoiceOption>

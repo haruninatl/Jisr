@@ -233,7 +233,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
             id = "$sess:$index",
         )
         if (started) {
-            voiceInUse = engine.lastVoiceName
+            voiceInUse = engine.lastVoiceLabel
         } else {
             // This language has no voice: skip the passage (the notice already says so).
             handler.post { speakChunk(index + 1, sess) }

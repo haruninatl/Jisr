@@ -20,6 +20,9 @@ class AndroidSpeechEngine(
     override var lastVoiceName: String? = null
         private set
 
+    override var lastVoiceLabel: String? = null
+        private set
+
     override val engineLabel: String
         get() = try {
             val t = tts
@@ -121,7 +124,12 @@ class AndroidSpeechEngine(
                 val result = t.setLanguage(Locale(lang.code))
                 if (result < TextToSpeech.LANG_AVAILABLE) return false
             }
-            lastVoiceName = t.voice?.name
+            val used = t.voice
+            lastVoiceName = used?.name
+            lastVoiceLabel = used?.let {
+                val where = if (it.isNetworkConnectionRequired) "online" else "on this tablet"
+                "${it.locale.displayName} ($where)"
+            }
             t.setSpeechRate(rate)
             t.setPitch(1.0f)
             t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.SUCCESS
