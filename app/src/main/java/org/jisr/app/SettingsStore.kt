@@ -14,6 +14,8 @@ data class ReaderSettings(
     val switchPauseMs: Int = 100,
     /** Remove the vowel marks before sending text to the voice (the screen keeps them). */
     val stripTashkeel: Boolean = false,
+    /** Package name of the chosen speech engine, or null for the tablet's default. */
+    val engine: String? = null,
 )
 
 class SettingsStore(context: Context) {
@@ -31,6 +33,7 @@ class SettingsStore(context: Context) {
         enRate = prefs.getFloat("enRate", 1.0f),
         switchPauseMs = prefs.getInt("switchPauseMs", 100),
         stripTashkeel = prefs.getBoolean("stripTashkeel", false),
+        engine = prefs.getString("engine", null),
     )
 
     fun save(s: ReaderSettings) {
@@ -42,6 +45,7 @@ class SettingsStore(context: Context) {
             .putFloat("enRate", s.enRate)
             .putInt("switchPauseMs", s.switchPauseMs)
             .putBoolean("stripTashkeel", s.stripTashkeel)
+            .putString("engine", s.engine)
             .apply()
     }
 }

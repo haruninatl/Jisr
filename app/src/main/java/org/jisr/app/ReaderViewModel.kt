@@ -32,7 +32,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     private val dao = JisrDatabase.get(app).textDao()
     private val store = SettingsStore(app)
     private val handler = Handler(Looper.getMainLooper())
-    private val engine: SpeechEngine = AndroidSpeechEngine(app) { ok -> onEngineReady(ok) }
+    private var engine: SpeechEngine = AndroidSpeechEngine(app, store.load().engine) { ok -> onEngineReady(ok) }
 
     var settings by mutableStateOf(store.load())
         private set
@@ -44,6 +44,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         private set
     /** Name of the voice that is speaking now, shown so it is clear which voice is in use. */
     var voiceInUse by mutableStateOf<String?>(null)
+        private set
+    /** Speech engines installed on the tablet (refreshed when the settings open). */
+    var engines by mutableStateOf(AndroidSpeechEngine.installedEngines(app))
         private set
     var arVoices by mutableStateOf<List<VoiceOption>>(emptyList())
         private set
@@ -107,7 +110,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
             problem = null
         } else {
             problem = "The tablet's speech engine could not start. " +
-                "Check Android Settings → General management → Text-to-speech."
+                "Choose another engine under Voice & speed, or check Android Settings → " +
+                "General management → Text-to-speech."
         }
         refreshLanguageNotice()
     }
@@ -141,6 +145,29 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         settings = updated
         store.save(updated)
         if (updated.mode != old.mode && chunks.isNotEmpty()) rechunk()
+    }
+
+    fun refreshEngines() {
+        engines = AndroidSpeechEngine.installedEngines(getApplication())
+    }
+
+    /** Switches to another speech engine (null = the tablet's default). Voice choices are per engine, so they reset. */
+    fun chooseEngine(pkg: String?) {
+        if (pkg == settings.engine) return
+        haltAudio()
+        isPlaying = false
+        PlaybackService.stop(getApplication())
+        engine.shutdown()
+        engineReady = false
+        engineLabel = ""
+        arVoices = emptyList()
+        enVoices = emptyList()
+        voiceInUse = null
+        problem = null
+        updateSettings { it.copy(engine = pkg, arVoice = null, enVoice = null) }
+        engine = AndroidSpeechEngine(getApplication(), pkg) { ok -> onEngineReady(ok) }
+        engine.listener = this
+        refreshLanguageNotice()
     }
 
     private fun rechunk() {

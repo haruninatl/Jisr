@@ -1,6 +1,7 @@
 package org.jisr.app.speech
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import java.util.Locale
 /** Android's built-in text-to-speech. Free, no account, works offline once voices are installed. */
 class AndroidSpeechEngine(
     context: Context,
+    private val enginePackage: String? = null,
     private val onReady: (Boolean) -> Unit,
 ) : SpeechEngine {
 
@@ -23,11 +25,17 @@ class AndroidSpeechEngine(
     override var lastVoiceLabel: String? = null
         private set
 
+    private val appContext = context.applicationContext
+
     override val engineLabel: String
         get() = try {
-            val t = tts
-            val default = t?.defaultEngine
-            t?.engines?.firstOrNull { it.name == default }?.label ?: default.orEmpty()
+            if (enginePackage != null) {
+                installedEngines(appContext).firstOrNull { it.name == enginePackage }?.label ?: enginePackage
+            } else {
+                val t = tts
+                val default = t?.defaultEngine
+                t?.engines?.firstOrNull { it.name == default }?.label ?: default.orEmpty()
+            }
         } catch (e: Exception) {
             ""
         }
@@ -45,11 +53,11 @@ class AndroidSpeechEngine(
     private val defaultVoices = HashMap<Lang, Voice>()
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
+        tts = TextToSpeech(appContext, { status ->
             ready = status == TextToSpeech.SUCCESS
             if (ready) setup()
             onReady(ready)
-        }
+        }, enginePackage)
     }
 
     private fun setup() {
@@ -154,5 +162,18 @@ class AndroidSpeechEngine(
             // Already gone.
         }
         tts = null
+    }
+
+    companion object {
+        /** Speech engines installed on the tablet: name = package, label = what the user sees. */
+        fun installedEngines(context: Context): List<VoiceOption> = try {
+            val pm = context.packageManager
+            pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+                .map { VoiceOption(it.serviceInfo.packageName, it.loadLabel(pm).toString()) }
+                .distinctBy { it.name }
+                .sortedBy { it.label }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 }

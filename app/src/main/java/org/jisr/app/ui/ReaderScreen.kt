@@ -311,11 +311,19 @@ private fun SettingsSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
             val context = LocalContext.current
             Text("Voice & speed", style = MaterialTheme.typography.titleLarge)
 
+            LaunchedEffect(Unit) { vm.refreshEngines() }
+            val defaultName = "Tablet default"
+            val engineOptions: List<Pair<String?, String>> =
+                listOf<Pair<String?, String>>(null to defaultName) + vm.engines.map { it.name to it.label }
+            val engineCurrent = engineOptions.firstOrNull { it.first == s.engine }?.second
+                ?: (s.engine ?: defaultName)
+            Picker("Speech engine", engineCurrent, engineOptions) { vm.chooseEngine(it) }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    if (vm.engineLabel.isBlank()) "Speech engine: unknown" else "Speech engine: ${vm.engineLabel}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (vm.engineLabel.isNotBlank()) {
+                    Text("In use: ${vm.engineLabel}", style = MaterialTheme.typography.bodyMedium)
+                } else if (!vm.engineReady) {
+                    Text("Starting the speech engine…", style = MaterialTheme.typography.bodyMedium)
+                }
                 Text(
                     "Arabic voices found: ${vm.arVoices.size}  ·  English voices found: ${vm.enVoices.size}",
                     style = MaterialTheme.typography.bodySmall,
