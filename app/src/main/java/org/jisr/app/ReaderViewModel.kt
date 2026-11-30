@@ -215,7 +215,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     // ------------------------------------------------------- تَشْكِيل suggestion
 
     /** Switches between the text as written and the unchecked automatic suggestion. */
-    fun setVersion(v: TextVersion) {
+    fun showVersion(v: TextVersion) {
         if (v == version || (v == TextVersion.SUGGESTED && suggestion == null)) return
         pause()
         val position = chunks.getOrNull(currentChunk)?.start ?: 0

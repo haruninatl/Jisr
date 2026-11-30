@@ -59,12 +59,12 @@ fun TashkeelSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
                 if (vm.version == TextVersion.ORIGINAL) {
                     Button(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("My text as written") }
                     OutlinedButton(
-                        onClick = { vm.setVersion(TextVersion.SUGGESTED) },
+                        onClick = { vm.showVersion(TextVersion.SUGGESTED) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Unchecked suggestion") }
                 } else {
                     OutlinedButton(
-                        onClick = { vm.setVersion(TextVersion.ORIGINAL) },
+                        onClick = { vm.showVersion(TextVersion.ORIGINAL) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("My text as written") }
                     Button(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Unchecked suggestion") }
