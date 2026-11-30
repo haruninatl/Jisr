@@ -77,6 +77,7 @@ import org.jisr.app.speech.VoiceOption
 @Composable
 fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showTranslation by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(id) {
         if (!vm.open(id)) onBack()
@@ -107,6 +108,7 @@ fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -
                     }
                 },
                 actions = {
+                    TextButton(onClick = { showTranslation = true }) { Text("Translate") }
                     TextButton(onClick = {
                         vm.pause()
                         onEdit()
@@ -124,6 +126,7 @@ fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
+    if (showTranslation) TranslationSheet(vm.displayText, onDismiss = { showTranslation = false })
 }
 
 // ------------------------------------------------------------------ reading area
