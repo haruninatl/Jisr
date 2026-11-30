@@ -11,8 +11,8 @@ android {
         applicationId = "org.jisr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.8.0"
+        versionCode = 11
+        versionName = "0.9.0"
     }
     buildFeatures { compose = true }
     signingConfigs {
@@ -24,6 +24,7 @@ android {
             keyPassword = "android"
         }
     }
+    androidResources { noCompress += "onnx" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -43,6 +44,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

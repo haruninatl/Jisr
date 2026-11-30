@@ -20,10 +20,14 @@ interface TextDao {
     @Insert
     suspend fun insert(text: TextEntity): Long
 
-    // Only touches title and original, so the reserved versions
-    // (autoVocalized, corrected) and readPosition are never overwritten by an edit.
-    @Query("UPDATE texts SET title = :title, original = :original, updatedAt = :now WHERE id = :id")
+    // Never touches corrected or readPosition. A changed text makes any automatic suggestion
+    // out of date, so that is cleared.
+    @Query("UPDATE texts SET title = :title, original = :original, autoVocalized = NULL, updatedAt = :now WHERE id = :id")
     suspend fun updateContent(id: Long, title: String, original: String, now: Long)
+
+    // Stores an automatic تَشْكِيل suggestion. Does not change updatedAt or the original.
+    @Query("UPDATE texts SET autoVocalized = :suggestion WHERE id = :id")
+    suspend fun setAutoVocalized(id: Long, suggestion: String?)
 
     // Does not change updatedAt, so reading does not reorder the list.
     @Query("UPDATE texts SET readPosition = :position WHERE id = :id")

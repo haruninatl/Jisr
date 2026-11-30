@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import org.jisr.app.ReaderViewModel
+import org.jisr.app.TextVersion
 import org.jisr.app.speech.Chunk
 import org.jisr.app.speech.Chunker
 import org.jisr.app.speech.Lang
@@ -78,6 +79,7 @@ import org.jisr.app.speech.VoiceOption
 fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showTranslation by rememberSaveable { mutableStateOf(false) }
+    var showTashkeel by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(id) {
         if (!vm.open(id)) onBack()
@@ -108,6 +110,7 @@ fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -
                     }
                 },
                 actions = {
+                    TextButton(onClick = { showTashkeel = true }) { Text("تَشْكِيل") }
                     TextButton(onClick = { showTranslation = true }) { Text("Translate") }
                     TextButton(onClick = {
                         vm.pause()
@@ -119,13 +122,26 @@ fun ReaderScreen(id: Long, vm: ReaderViewModel, onBack: () -> Unit, onEdit: () -
         bottomBar = { Controls(vm, onOpenSettings = { showSettings = true }) },
     ) { padding ->
         if (vm.loadedId == id) {
-            ReadingArea(vm, padding)
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (vm.version == TextVersion.SUGGESTED) {
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "Unchecked automatic تَشْكِيل. No person has reviewed it, and it may contain mistakes.",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+                Box(Modifier.weight(1f)) { ReadingArea(vm, PaddingValues(0.dp)) }
+            }
         } else {
             Box(Modifier.fillMaxSize().padding(padding))
         }
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
+    if (showTashkeel) TashkeelSheet(vm) { showTashkeel = false }
     if (showTranslation) TranslationSheet(vm.displayText, onDismiss = { showTranslation = false })
 }
 

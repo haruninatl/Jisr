@@ -8,10 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jisr.app.data.JisrDatabase
 import org.jisr.app.data.PronunciationEntry
-import org.jisr.app.data.spokenText
 import org.jisr.app.speech.AndroidSpeechEngine
 import org.jisr.app.speech.Chunk
 import org.jisr.app.speech.Chunker
@@ -19,6 +20,10 @@ import org.jisr.app.speech.Lang
 import org.jisr.app.speech.Pronunciation
 import org.jisr.app.speech.SpeechEngine
 import org.jisr.app.speech.VoiceOption
+import org.jisr.app.tashkeel.Diacritizer
+
+/** Which version of the text is on screen. */
+enum class TextVersion { ORIGINAL, SUGGESTED }
 
 /**
  * Holds the reading session. It lives as long as the app, so playback carries on
@@ -69,6 +74,17 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     var isPlaying by mutableStateOf(false)
         private set
 
+    var version by mutableStateOf(TextVersion.ORIGINAL)
+        private set
+    var hasSuggestion by mutableStateOf(false)
+        private set
+    var tashkeelBusy by mutableStateOf(false)
+        private set
+    var tashkeelStatus by mutableStateOf<String?>(null)
+        private set
+
+    private var baseText = ""
+    private var suggestion: String? = null
     private var loadedStamp = 0L
     private var session = 0
     private var errorStreak = 0
@@ -93,7 +109,12 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         PlaybackService.stop(getApplication())
         loadedStamp = entity.updatedAt
         title = entity.title.ifBlank { "Untitled" }
-        displayText = entity.spokenText()
+        baseText = entity.corrected ?: entity.original
+        suggestion = entity.autoVocalized
+        hasSuggestion = suggestion != null
+        version = TextVersion.ORIGINAL
+        tashkeelStatus = null
+        displayText = baseText
         chunks = Chunker.chunk(displayText, settings.mode)
         currentChunk = Chunker.chunkIndexAt(chunks, entity.readPosition)
         loadedId = id
@@ -189,6 +210,52 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
 
     fun deletePronunciation(id: Long) {
         viewModelScope.launch { dao.deletePronunciation(id) }
+    }
+
+    // ------------------------------------------------------- تَشْكِيل suggestion
+
+    /** Switches between the text as written and the unchecked automatic suggestion. */
+    fun setVersion(v: TextVersion) {
+        if (v == version || (v == TextVersion.SUGGESTED && suggestion == null)) return
+        pause()
+        val position = chunks.getOrNull(currentChunk)?.start ?: 0
+        val oldLength = displayText.length
+        displayText = if (v == TextVersion.SUGGESTED) suggestion ?: baseText else baseText
+        version = v
+        chunks = Chunker.chunk(displayText, settings.mode)
+        // The two versions differ only by vowel marks, so the same relative place is close enough.
+        val mapped = if (oldLength > 0) (position.toLong() * displayText.length / oldLength).toInt() else 0
+        currentChunk = Chunker.chunkIndexAt(chunks, mapped)
+        refreshLanguageNotice()
+    }
+
+    /** Makes (or remakes) the suggestion from the text as written. Never changes the original. */
+    fun makeSuggestion() {
+        val id = loadedId ?: return
+        if (tashkeelBusy) return
+        pause()
+        val source = baseText
+        tashkeelBusy = true
+        tashkeelStatus = "Loading the model…"
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    Diacritizer.get(getApplication()).diacritize(source) { done, total ->
+                        tashkeelStatus = "Working… $done of $total passages"
+                    }
+                }
+                dao.setAutoVocalized(id, result)
+                if (loadedId == id) {
+                    suggestion = result
+                    hasSuggestion = true
+                }
+                tashkeelStatus = "Suggestion ready."
+            } catch (e: Throwable) {
+                tashkeelStatus = "Could not make the suggestion: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                tashkeelBusy = false
+            }
+        }
     }
 
     // --------------------------------------------------------------- controls
@@ -335,6 +402,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
 
     private fun savePosition() {
         val id = loadedId ?: return
+        // The saved place belongs to the text as written; the suggestion has different offsets.
+        if (version != TextVersion.ORIGINAL) return
         val position = chunks.getOrNull(currentChunk)?.start ?: 0
         viewModelScope.launch { dao.setReadPosition(id, position) }
     }
