@@ -16,6 +16,8 @@ data class ReaderSettings(
     val stripTashkeel: Boolean = false,
     /** Package name of the chosen speech engine, or null for the tablet's default. */
     val engine: String? = null,
+    /** How far the rewind button goes back, in seconds (estimated). */
+    val rewindSeconds: Int = 15,
 )
 
 class SettingsStore(context: Context) {
@@ -34,6 +36,7 @@ class SettingsStore(context: Context) {
         switchPauseMs = prefs.getInt("switchPauseMs", 100),
         stripTashkeel = prefs.getBoolean("stripTashkeel", false),
         engine = prefs.getString("engine", null),
+        rewindSeconds = prefs.getInt("rewindSeconds", 15),
     )
 
     fun save(s: ReaderSettings) {
@@ -46,6 +49,7 @@ class SettingsStore(context: Context) {
             .putInt("switchPauseMs", s.switchPauseMs)
             .putBoolean("stripTashkeel", s.stripTashkeel)
             .putString("engine", s.engine)
+            .putInt("rewindSeconds", s.rewindSeconds)
             .apply()
     }
 }

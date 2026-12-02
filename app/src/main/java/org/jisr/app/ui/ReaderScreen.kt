@@ -277,6 +277,9 @@ private fun Controls(vm: ReaderViewModel, onOpenSettings: () -> Unit) {
                 OutlinedButton(onClick = { vm.previousSentence() }, modifier = Modifier.height(52.dp)) {
                     Text("Previous")
                 }
+                OutlinedButton(onClick = { vm.rewind() }, modifier = Modifier.height(52.dp)) {
+                    Text("Back ${vm.settings.rewindSeconds} s")
+                }
                 Button(
                     onClick = { if (vm.isPlaying) vm.pause() else vm.play() },
                     enabled = vm.engineReady,
@@ -392,6 +395,24 @@ private fun SettingsSheet(vm: ReaderViewModel, onDismiss: () -> Unit) {
                     onValueChange = { v -> vm.updateSettings { it.copy(switchPauseMs = v.toInt()) } },
                     valueRange = 0f..400f,
                     steps = 7,
+                )
+            }
+
+            Column {
+                Text(
+                    "Rewind button: about ${s.rewindSeconds} seconds back",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Slider(
+                    value = s.rewindSeconds.toFloat(),
+                    onValueChange = { v -> vm.updateSettings { it.copy(rewindSeconds = (Math.round(v / 5f) * 5).coerceIn(5, 60)) } },
+                    valueRange = 5f..60f,
+                    steps = 10,
+                )
+                Text(
+                    "An estimate from your reading speed. It lands at the start of a sentence part.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 

@@ -18,6 +18,7 @@ import org.jisr.app.speech.Chunk
 import org.jisr.app.speech.Chunker
 import org.jisr.app.speech.Lang
 import org.jisr.app.speech.Pronunciation
+import org.jisr.app.speech.Rewind
 import org.jisr.app.speech.SpeechEngine
 import org.jisr.app.speech.VoiceOption
 import org.jisr.app.tashkeel.Diacritizer
@@ -94,6 +95,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     init {
         engine.listener = this
         PlaybackControl.onPause = { pause() }
+        PlaybackControl.onPlay = { play() }
+        PlaybackControl.onRewind = { rewind() }
+        PlaybackControl.rewindSeconds = settings.rewindSeconds
         viewModelScope.launch { dao.observePronunciations().collect { pronunciations = it } }
     }
 
@@ -165,6 +169,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         val updated = change(old)
         settings = updated
         store.save(updated)
+        PlaybackControl.rewindSeconds = updated.rewindSeconds
         if (updated.mode != old.mode && chunks.isNotEmpty()) rechunk()
     }
 
@@ -265,7 +270,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         haltAudio()
         isPlaying = true
         errorStreak = 0
-        PlaybackService.start(getApplication(), title)
+        PlaybackControl.title = title
+        PlaybackControl.playing = true
+        PlaybackService.refresh(getApplication())
         speakChunk(currentChunk, session)
     }
 
@@ -273,13 +280,16 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
     fun pause() {
         haltAudio()
         isPlaying = false
-        PlaybackService.stop(getApplication())
+        // Leave the notification up in its paused form, so Play and Back still work from it.
+        PlaybackControl.playing = false
+        PlaybackService.refresh(getApplication())
         savePosition()
     }
 
     /** Stops and goes back to the beginning. */
     fun stop() {
         pause()
+        PlaybackService.stop(getApplication())
         currentChunk = 0
         savePosition()
     }
@@ -291,6 +301,16 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app), SpeechEngine.Li
         currentChunk = index.coerceIn(0, chunks.size - 1)
         savePosition()
         if (wasPlaying) speakChunk(currentChunk, session)
+    }
+
+    /** Goes back about [ReaderSettings.rewindSeconds] seconds, to the start of a sentence part. */
+    fun rewind() {
+        if (chunks.isEmpty()) return
+        seekTo(
+            Rewind.targetIndex(
+                chunks, displayText, currentChunk, settings.rewindSeconds, settings.arRate, settings.enRate,
+            )
+        )
     }
 
     fun seekToOffset(offset: Int) = seekTo(Chunker.chunkIndexAt(chunks, offset))
