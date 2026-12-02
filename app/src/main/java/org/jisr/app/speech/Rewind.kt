@@ -14,8 +14,8 @@ object Rewind {
     }
 
     /**
-     * The chunk to restart from: the start of the chunk at least [seconds] before the beginning of
-     * [current] (counting from the chunk before it), or the first chunk.
+     * The chunk to restart from: going back from [current] until about [seconds] of speech have
+     * been passed, or to the first chunk.
      */
     fun targetIndex(
         chunks: List<Chunk>,
@@ -28,7 +28,8 @@ object Rewind {
         if (chunks.isEmpty()) return 0
         var i = current.coerceIn(0, chunks.size - 1)
         var gathered = 0f
-        while (i > 0 && gathered < seconds) {
+        // Stops a little short of the target (90%) so "10 seconds" does not jump to 20.
+        while (i > 0 && gathered < seconds * 0.9f) {
             i--
             val c = chunks[i]
             val rate = if (c.lang == Lang.AR) arRate else enRate
