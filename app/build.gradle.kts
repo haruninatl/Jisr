@@ -11,8 +11,8 @@ android {
         applicationId = "org.jisr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.10.0"
+        versionCode = 13
+        versionName = "0.11.0"
     }
     buildFeatures { compose = true }
     signingConfigs {
@@ -45,6 +45,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,10 +40,23 @@ fun ListScreen(
     items: List<TextListItem>?,
     onOpen: (Long) -> Unit,
     onNew: () -> Unit,
+    importing: Boolean = false,
+    onImport: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(title = { Text("جِسْر  ·  Jisr") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("جِسْر  ·  Jisr") },
+                actions = {
+                    if (importing) {
+                        Text("Importing…", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        TextButton(onClick = onImport) { Text("Import file") }
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNew,
@@ -58,7 +72,8 @@ fun ListScreen(
             when {
                 items == null -> Unit
                 items.isEmpty() -> Text(
-                    "No texts yet.\nTap “New text” to add your first speech or writing.",
+                    "No texts yet.\nTap “New text” to type or paste one, or “Import file” for a .txt, .md, .docx or .pdf file. " +
+                        "You can also share text or a file to Jisr from another app.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(32.dp),
